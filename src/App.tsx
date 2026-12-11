@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 
 function CampusMartApp() {
-  const { currentUser, currentRole, selectedCampus, setSelectedCampus } = useAuth();
+  const { currentUser, authReady, currentRole, selectedCampus, setSelectedCampus } = useAuth();
   const { products, productsStatus, reloadProducts, stores, categories, blogPosts, startConversation } = useMarketplace();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [failedStoreLogos, setFailedStoreLogos] = useState<Record<string, boolean>>({});
@@ -80,6 +80,48 @@ function CampusMartApp() {
   const [activeConvId, setActiveConvId] = useState<string | undefined>(undefined);
   const [isNotifOpen, setIsNotifOpen] = useState<boolean>(false);
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+
+  const openAuth = (mode: 'login' | 'register' = 'login') => {
+    setAuthInitialMode(mode);
+    setIsAuthOpen(true);
+  };
+
+  // Welcome pop-up: once per browser session, for signed-out visitors only, and only after the
+  // initial session restore has finished (so a returning student never sees it flash).
+  const WELCOME_SESSION_KEY = 'campusmart_welcome_shown_v1';
+  const welcomeAlreadyShown = () => {
+    try {
+      return sessionStorage.getItem(WELCOME_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const markWelcomeShown = () => {
+    try {
+      sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+    } catch {
+      /* storage unavailable (private mode) - the pop-up simply shows once per page load */
+    }
+  };
+
+  // Any opening of the account dialog (welcome or manual) counts, so it is never re-shown automatically.
+  useEffect(() => {
+    if (isAuthOpen) markWelcomeShown();
+  }, [isAuthOpen]);
+
+  useEffect(() => {
+    if (!authReady || currentUser || welcomeAlreadyShown()) return;
+    // Wait for the page to settle and never stack on top of another open dialog or drawer.
+    if (isAuthOpen || isCheckoutOpen || isCartOpen || isChatOpen || isNotifOpen || selectedProduct) return;
+    const timer = window.setTimeout(() => {
+      if (welcomeAlreadyShown()) return;
+      markWelcomeShown();
+      openAuth('register');
+    }, 700);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, currentUser, isAuthOpen, isCheckoutOpen, isCartOpen, isChatOpen, isNotifOpen, selectedProduct]);
 
   // Top banner dismiss state
   const [bannerVisible, setBannerVisible] = useState<boolean>(true);
@@ -279,7 +321,7 @@ function CampusMartApp() {
       <Header
         currentView={currentView}
         onNavigate={handleNavigate}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAuth={() => openAuth('login')}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenMessages={() => setIsChatOpen(true)}
         onOpenNotifications={() => setIsNotifOpen(true)}
@@ -898,7 +940,7 @@ function CampusMartApp() {
         {currentView === 'become-seller' && (
           <BecomeSellerView
             onSuccess={() => handleNavigate('seller-dashboard')}
-            onOpenAuth={() => setIsAuthOpen(true)}
+            onOpenAuth={() => openAuth('login')}
           />
         )}
 
@@ -953,7 +995,7 @@ function CampusMartApp() {
         onClose={() => setIsCartOpen(false)}
         onProceedCheckout={() => {
           if (!currentUser) {
-            setIsAuthOpen(true);
+            openAuth('login');
             return;
           }
           setIsCheckoutOpen(true);
@@ -995,6 +1037,7 @@ function CampusMartApp() {
 
       {/* Auth Modal (Login / Register / Demo Switch) */}
       <AuthModal
+        initialMode={authInitialMode}
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
       />

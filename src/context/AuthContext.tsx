@@ -6,6 +6,8 @@ import { sanitizeCampus, EKITI_CAMPUSES } from '../data/campuses';
 
 interface AuthContextType {
   currentUser: UserProfile | null;
+  /** True once the initial Supabase session check (and profile load) has finished. */
+  authReady: boolean;
   currentRole: UserRole;
   selectedCampus: string;
   setSelectedCampus: (campus: string) => void;
@@ -65,6 +67,7 @@ async function applyAdminAuthorization(profile: UserProfile): Promise<UserProfil
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
     let disposed = false;
@@ -94,14 +97,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCurrentUser(authorizedProfile);
     };
 
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) {
-        console.error('Could not restore the Supabase session:', error);
-        return;
-      }
-      if (data.session) void loadProfile(data.session.user.id);
-      else if (!disposed) setCurrentUser(null);
-    });
+    // `authReady` flips to true once the initial session (and its profile) has been restored,
+    // so UI such as the welcome pop-up never flashes for a returning signed-in student.
+    void supabase.auth
+      .getSession()
+      .then(async ({ data, error }) => {
+        if (error) {
+          console.error('Could not restore the Supabase session:', error);
+        } else if (data.session) {
+          await loadProfile(data.session.user.id);
+        } else if (!disposed) {
+          setCurrentUser(null);
+        }
+      })
+      .catch((err) => console.error('Session restore failed:', err))
+      .finally(() => {
+        if (!disposed) setAuthReady(true);
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {
@@ -301,6 +313,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         currentUser,
+        authReady,
         currentRole: currentUser?.role || 'customer',
         selectedCampus,
         setSelectedCampus,

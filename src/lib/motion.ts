@@ -37,6 +37,20 @@ export const drawerLeftVariants: Variants = {
   exit: { x: '-100%', transition: { duration: 0.18, ease: EASE_OUT } }
 };
 
+/** Phone bottom sheet: slides up from the bottom edge. */
+export const sheetUpVariants: Variants = {
+  hidden: { y: '100%' },
+  visible: { y: 0, transition: { duration: 0.28, ease: EASE_OUT } },
+  exit: { y: '100%', transition: { duration: 0.2, ease: EASE_OUT } }
+};
+
+/** Tablet/desktop centred dialog: rises gently while fading in. */
+export const dialogUpVariants: Variants = {
+  hidden: { opacity: 0, y: 24 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.24, ease: EASE_OUT } },
+  exit: { opacity: 0, y: 16, transition: { duration: 0.15 } }
+};
+
 export const dropdownVariants: Variants = {
   hidden: { opacity: 0, y: -6, scale: 0.98 },
   visible: { opacity: 1, y: 0, scale: 1, transition: FAST_TRANSITION },
